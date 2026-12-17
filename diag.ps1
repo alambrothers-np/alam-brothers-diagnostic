@@ -1112,4 +1112,305 @@ $HtmlTemplate = @'
       <button class="test-button" id="camPhotoBtn" onclick="takePhoto()" style="display:none;">Take Photo</button>
       <div id="camStatus" style="margin:10px 0; color:var(--muted);">Not started</div>
       <div style="display:flex; gap:16px; flex-wrap:wrap;">
-        <video id="camPreview" autoplay playsinline style="flex:1; min
+      <video id="camPreview" autoplay playsinline style="flex:1; min-width:280px; max-height:360px; background:#000; border-radius:8px; display:none;"></video>
+        <canvas id="camCanvas" style="flex:1; min-width:280px; max-height:360px; background:#141512; border-radius:8px;"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="footer-left">
+      <div class="footer-logo">{{LOGO_HTML}}</div>
+      <div class="footer-details">
+        <strong>ALAM BROTHERS &mdash; MOBILE &amp; LAPTOP REPAIR</strong><br>
+        All Mobile, Tab &amp; Laptop Sale, Purchase &amp; Accessories<br>
+        G-6, Ground Floor, Manjusha Building No 57, Nehru Place, New Delhi 110019
+      </div>
+    </div>
+    <div class="footer-right">
+      Alam: <strong>9716604586</strong> &bull; Imran: <strong>7827355571</strong><br>
+      Deals in: Dell &bull; HP &bull; Apple &bull; Lenovo<br>
+      Generated: {{TIMESTAMP}}
+    </div>
+  </div>
+</div>
+
+<script>
+let drawColor = '#1c1d1a';
+function openTab(tabName, evt) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-button').forEach(el => el.classList.remove('active'));
+  const t = document.getElementById(tabName);
+  if (t) t.classList.add('active');
+  if (evt && evt.currentTarget) evt.currentTarget.classList.add('active');
+  if (tabName === 'keyboard') initKeyboard();
+  if (tabName === 'touchpad') initCanvas();
+}
+
+const KBD_ROWS = [
+  [['Escape','Esc'],['F1','F1'],['F2','F2'],['F3','F3'],['F4','F4'],['F5','F5'],['F6','F6'],['F7','F7'],['F8','F8'],['F9','F9'],['F10','F10'],['F11','F11'],['F12','F12']],
+  [['Backquote','`'],['Digit1','1'],['Digit2','2'],['Digit3','3'],['Digit4','4'],['Digit5','5'],['Digit6','6'],['Digit7','7'],['Digit8','8'],['Digit9','9'],['Digit0','0'],['Minus','-'],['Equal','='],['Backspace','Bksp',2]],
+  [['Tab','Tab',1.5],['KeyQ','Q'],['KeyW','W'],['KeyE','E'],['KeyR','R'],['KeyT','T'],['KeyY','Y'],['KeyU','U'],['KeyI','I'],['KeyO','O'],['KeyP','P'],['BracketLeft','['],['BracketRight',']'],['Backslash','\\',1.5]],
+  [['CapsLock','Caps',1.7],['KeyA','A'],['KeyS','S'],['KeyD','D'],['KeyF','F'],['KeyG','G'],['KeyH','H'],['KeyJ','J'],['KeyK','K'],['KeyL','L'],['Semicolon',';'],['Quote',"'"],['Enter','Enter',1.8]],
+  [['ShiftLeft','Shift',2.2],['KeyZ','Z'],['KeyX','X'],['KeyC','C'],['KeyV','V'],['KeyB','B'],['KeyN','N'],['KeyM','M'],['Comma',','],['Period','.'],['Slash','/'],['ShiftRight','Shift',2.2]],
+  [['ControlLeft','Ctrl',1.4],['MetaLeft','Win'],['AltLeft','Alt'],['Space','Space',4.5],['AltRight','Alt'],['ControlRight','Ctrl',1.4],['ArrowLeft','\u2190'],['ArrowUp','\u2191'],['ArrowDown','\u2193'],['ArrowRight','\u2192']]
+];
+let kbdReady = false;
+function initKeyboard() {
+  if (kbdReady) { updateKbdProgress(); return; }
+  const host = document.getElementById('keyboard-display');
+  const box = document.createElement('div'); box.className = 'kbd-mockup';
+  KBD_ROWS.forEach(r => {
+    const rd = document.createElement('div'); rd.className = 'kbd-row';
+    r.forEach(k => {
+      const kd = document.createElement('div'); kd.className = 'kbd-key'; kd.id = 'key-' + k[0];
+      kd.textContent = k[1]; kd.style.flexGrow = k[2] || 1;
+      rd.appendChild(kd);
+    });
+    box.appendChild(rd);
+  });
+  host.innerHTML = ''; host.appendChild(box);
+  document.addEventListener('keydown', e => {
+    if (!document.getElementById('keyboard').classList.contains('active')) return;
+    e.preventDefault();
+    const el = document.getElementById('key-' + e.code);
+    if (el) { el.classList.add('pressed','tested'); updateKbdProgress(); }
+  });
+  document.addEventListener('keyup', e => {
+    const el = document.getElementById('key-' + e.code);
+    if (el) el.classList.remove('pressed');
+  });
+  kbdReady = true; updateKbdProgress();
+}
+function updateKbdProgress() {
+  const t = document.querySelectorAll('.kbd-key.tested').length;
+  const a = document.querySelectorAll('.kbd-key').length;
+  document.getElementById('kbdProgress').textContent = t + ' / ' + a + ' keys confirmed' + (a > 0 && t === a ? ' \u2014 All keys working!' : '');
+}
+function resetKeyboard() {
+  document.querySelectorAll('.kbd-key').forEach(k => k.classList.remove('tested','pressed'));
+  updateKbdProgress();
+}
+
+let padReady = false;
+function initCanvas() {
+  if (padReady) return;
+  const c = document.getElementById('touchpad-canvas');
+  const ctx = c.getContext('2d');
+  let drawing = false, lx = 0, ly = 0;
+  function pos(e) {
+    const r = c.getBoundingClientRect();
+    const cx = e.touches ? e.touches[0].clientX : e.clientX;
+    const cy = e.touches ? e.touches[0].clientY : e.clientY;
+    return { x: (cx - r.left) * (c.width / r.width), y: (cy - r.top) * (c.height / r.height) };
+  }
+  function setOk(id) { const el = document.getElementById(id); el.textContent = 'Working'; el.style.color = '#91ad60'; }
+  c.addEventListener('mousedown', e => { drawing = true; const p = pos(e); lx = p.x; ly = p.y; setOk(e.button === 2 ? 'rightClickStatus' : 'leftClickStatus'); });
+  c.addEventListener('mousemove', e => {
+    setOk('moveStatus'); if (!drawing) return;
+    const p = pos(e); ctx.strokeStyle = drawColor; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(p.x, p.y); ctx.stroke(); lx = p.x; ly = p.y; setOk('dragStatus');
+  });
+  window.addEventListener('mouseup', () => drawing = false);
+  c.addEventListener('contextmenu', e => { e.preventDefault(); setOk('rightClickStatus'); });
+  padReady = true;
+}
+function clearCanvas() { const c = document.getElementById('touchpad-canvas'); c.getContext('2d').clearRect(0,0,c.width,c.height); }
+
+function testColorFullscreen(color) {
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:' + color + ';z-index:99999;cursor:none;';
+  document.body.appendChild(ov);
+  if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {});
+  const close = () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    ov.remove(); document.removeEventListener('keydown', onEsc);
+  };
+  const onEsc = e => { if (e.key === 'Escape') close(); };
+  ov.addEventListener('click', close); document.addEventListener('keydown', onEsc);
+}
+
+let actx = null;
+function getCtx() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+function playTone(pan) {
+  const ctx = getCtx(), osc = ctx.createOscillator(), gn = ctx.createGain(), pn = ctx.createStereoPanner();
+  osc.frequency.value = 440; pn.pan.value = pan;
+  osc.connect(gn); gn.connect(pn); pn.connect(ctx.destination);
+  osc.start(); setTimeout(() => osc.stop(), 900);
+}
+function playSweep() {
+  const ctx = getCtx(), osc = ctx.createOscillator(), gn = ctx.createGain();
+  osc.frequency.setValueAtTime(200, ctx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(2000, ctx.currentTime + 2);
+  osc.connect(gn); gn.connect(ctx.destination);
+  osc.start(); setTimeout(() => osc.stop(), 2000);
+}
+
+let micStream = null, micAnim = null;
+async function startMicTest() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = getCtx(), src = ctx.createMediaStreamSource(micStream), an = ctx.createAnalyser();
+    an.fftSize = 256; src.connect(an);
+    document.getElementById('micStartBtn').style.display = 'none';
+    document.getElementById('micStopBtn').style.display = 'inline-block';
+    document.getElementById('micStatus').textContent = 'Listening...';
+    const arr = new Uint8Array(an.frequencyBinCount);
+    const tick = () => {
+      an.getByteFrequencyData(arr);
+      const pct = Math.min(100, Math.round((arr.reduce((a,b)=>a+b,0)/arr.length)/128*100));
+      document.getElementById('micLevelBar').style.width = pct + '%';
+      if (pct > 10) document.getElementById('micStatus').textContent = 'Working \u2014 Audio detected (' + pct + '%)';
+      micAnim = requestAnimationFrame(tick);
+    }; tick();
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+    const sel = document.getElementById('micSelect');
+    sel.innerHTML = devs.map((d,i)=>'<option>'+(d.label||'Mic '+(i+1))+'</option>').join('');
+  } catch (e) { document.getElementById('micStatus').textContent = 'Error: ' + e.message; }
+}
+function stopMicTest() {
+  if (micStream) { micStream.getTracks().forEach(t=>t.stop()); micStream = null; }
+  if (micAnim) cancelAnimationFrame(micAnim);
+  document.getElementById('micStartBtn').style.display = 'inline-block';
+  document.getElementById('micStopBtn').style.display = 'none';
+  document.getElementById('micLevelBar').style.width = '0%';
+}
+
+let camStream = null;
+async function startCamTest() {
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: true });
+    const v = document.getElementById('camPreview'); v.srcObject = camStream; v.style.display = 'block';
+    document.getElementById('camStartBtn').style.display = 'none';
+    document.getElementById('camStopBtn').style.display = 'inline-block';
+    document.getElementById('camPhotoBtn').style.display = 'inline-block';
+    v.onloadedmetadata = () => document.getElementById('camStatus').textContent = 'Working (' + v.videoWidth + 'x' + v.videoHeight + ')';
+  } catch (e) { document.getElementById('camStatus').textContent = 'Error: ' + e.message; }
+}
+function stopCamTest() {
+  if (camStream) { camStream.getTracks().forEach(t=>t.stop()); camStream = null; }
+  document.getElementById('camPreview').style.display = 'none';
+  document.getElementById('camStartBtn').style.display = 'inline-block';
+  document.getElementById('camStopBtn').style.display = 'none';
+  document.getElementById('camPhotoBtn').style.display = 'none';
+  document.getElementById('camStatus').textContent = 'Stopped';
+}
+function takePhoto() {
+  const v = document.getElementById('camPreview'), c = document.getElementById('camCanvas');
+  c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+}
+</script>
+</body>
+</html>
+'@
+
+$licColor = if ($licOk) { '#91ad60' } else { '#ef4444' }
+$batHeroPct = if ($HasBattery -and $BatDesign -gt 0) { "$BatHealthPct%" } else { "N/A" }
+
+$Replacements = @{
+    '{{LOGO_HTML}}'        = $LogoHtml
+    '{{TIMESTAMP}}'        = HtmlEnc $Timestamp
+    '{{MANUFACTURER}}'     = HtmlEnc $Manufacturer
+    '{{MODEL}}'            = HtmlEnc $Model
+    '{{SYS_SERIAL}}'       = HtmlEnc $SysSerialDisplay
+    '{{SYS_SERIAL_URL}}'   = [Uri]::EscapeDataString($SysSerialDisplay)
+    '{{ISSUES_HTML}}'      = $IssuesHtml
+    '{{HEALTH_SCORE}}'     = "$HealthScore"
+    '{{HEALTH_LABEL}}'     = HtmlEnc $HealthLabel
+    '{{EARNED_PTS}}'       = "$Earned"
+    '{{POSSIBLE_PTS}}'     = "$Possible"
+    '{{PERF_SCORE}}'       = "$PerfScore"
+    '{{PERF_LABEL}}'       = HtmlEnc $PerfLabel
+    '{{CPU_TIER}}'         = HtmlEnc $CpuTier
+    '{{CPU_PERF}}'         = "$CpuPerf"
+    '{{RAM_TIER}}'         = HtmlEnc $RamTier
+    '{{RAM_PERF}}'         = "$RamPerf"
+    '{{STORAGE_TIER}}'     = HtmlEnc $StorageTier
+    '{{STORAGE_PERF}}'     = "$StoragePerf"
+    '{{GPU_TIER}}'         = HtmlEnc $GpuTier
+    '{{GPU_PERF}}'         = "$GpuPerf"
+    '{{MOBO_PROD}}'        = HtmlEnc $MoboProduct
+    '{{MOBO_SN}}'          = HtmlEnc $MoboSerial
+    '{{SYS_UUID}}'         = HtmlEnc $SystemUUID
+    '{{BIOS_VER}}'         = HtmlEnc $BiosVer
+    '{{BIOS_DATE}}'        = HtmlEnc $BiosDate
+    '{{OS_NAME}}'          = HtmlEnc $OsName
+    '{{OS_BUILD}}'         = HtmlEnc $OsBuild
+    '{{OS_ARCH}}'          = HtmlEnc $OsArch
+    '{{LIC_STATUS}}'       = HtmlEnc $licStatus
+    '{{LIC_CHANNEL}}'      = HtmlEnc $licChannel
+    '{{LIC_COLOR}}'        = $licColor
+    '{{CPU_NAME}}'         = HtmlEnc $CpuName
+    '{{CPU_CORES}}'        = "$CpuCores"
+    '{{CPU_THREADS}}'      = "$CpuThreads"
+    '{{CPU_CLOCK}}'        = HtmlEnc $CpuClock
+    '{{CPU_L2}}'           = HtmlEnc $CpuL2
+    '{{CPU_L3}}'           = HtmlEnc $CpuL3
+    '{{VIRT_ENABLED}}'     = HtmlEnc $VirtEnabled
+    '{{BENCH_OPS}}'        = "$BenchOps"
+    '{{CPU_ID}}'           = HtmlEnc $CpuId
+    '{{TOTAL_RAM}}'        = "$TotalRamGB"
+    '{{RAM_TYPE}}'         = HtmlEnc $RamType
+    '{{RAM_SPEED}}'        = HtmlEnc $RamSpeedDisplay
+    '{{RAM_SLOTS_USED}}'   = "$UsedSlots"
+    '{{RAM_SLOTS_TOTAL}}'  = "$TotalSlots"
+    '{{RAM_CHANNEL}}'      = HtmlEnc $ChannelMode
+    '{{RAM_MODULES_HTML}}' = $RamModulesHtml
+    '{{STORAGE_COUNT}}'    = "$StorageCount"
+    '{{TOTAL_STORAGE_GB}}' = "$TotalStorageGB"
+    '{{NVME_CNT}}'         = "$NvmeCount"
+    '{{SATA_CNT}}'         = "$SataSsdCount"
+    '{{HDD_CNT}}'          = "$HddCount"
+    '{{BOOT_NAME}}'        = HtmlEnc $BootDriveName
+    '{{C_FREE}}'           = HtmlEnc $cFreeTxt
+    '{{WRITE_SPD}}'        = HtmlEnc $WriteSpeedTxt
+    '{{READ_SPD}}'         = HtmlEnc $ReadSpeedTxt
+    '{{STORAGE_HTML}}'     = $StorageHtml
+    '{{RES_STR}}'          = HtmlEnc $ResolutionStr
+    '{{REF_STR}}'          = HtmlEnc $RefreshStr
+    '{{SCREEN_SIZE}}'      = HtmlEnc $ScreenSizeStr
+    '{{TOUCH_STR}}'        = HtmlEnc $TouchscreenStr
+    '{{GPU_HTML}}'         = $GpuHtml
+    '{{WIFI_NAME}}'        = HtmlEnc $WifiName
+    '{{WIFI_STATE}}'       = HtmlEnc $WifiState
+    '{{WIFI_LINK}}'        = HtmlEnc $WifiLink
+    '{{WIFI_SIG}}'         = HtmlEnc $WifiSig
+    '{{BT_STATUS}}'        = HtmlEnc $BtStatus
+    '{{ETH_STATUS}}'       = HtmlEnc $EthStatus
+    '{{CAM_STATUS}}'       = HtmlEnc $CamStatus
+    '{{CAM_COLOR}}'        = $CamColor
+    '{{CAM_DETAIL}}'       = HtmlEnc $CamDetail
+    '{{BAT_COLOR}}'        = $BatColor
+    '{{BAT_HERO_PCT}}'     = HtmlEnc $batHeroPct
+    '{{BAT_RATING}}'       = HtmlEnc $BatRating
+    '{{BAT_WEAR}}'         = "$BatWearPct"
+    '{{BAT_CYCLES}}'       = HtmlEnc $BatCycles
+    '{{BAT_DESIGN}}'       = "$([math]::Round($BatDesign))"
+    '{{BAT_FULL}}'         = "$([math]::Round($BatFull))"
+    '{{BAT_PCT}}'          = HtmlEnc $BatPct
+    '{{BAT_STATUS}}'       = HtmlEnc $BatStatus
+    '{{BAT_CHEM}}'         = HtmlEnc $BatChem
+    '{{BAT_MFG}}'          = HtmlEnc $BatMfg
+    '{{BAT_VOLT}}'         = HtmlEnc $BatVolt
+    '{{BAT_RATE}}'         = HtmlEnc $BatRate
+    '{{ADAPTER_HTML}}'     = $AdapterStabilityHtml
+    '{{TEMP_BEFORE}}'      = HtmlEnc $TempBeforeStr
+    '{{TEMP_AFTER}}'       = HtmlEnc $TempAfterStr
+    '{{TEMP_DELTA}}'       = HtmlEnc $TempDeltaStr
+    '{{TEMP_NOTE}}'        = HtmlEnc $TempNote
+    '{{TEMP_COLOR}}'       = $TempStatusColor
+    '{{PNP_ERRORS_HTML}}'  = $PnpErrorHtml
+    '{{AUDIO_HTML}}'       = $AudioHtml
+    '{{KBD_CNT}}'          = "$kbdCount"
+    '{{PTR_CNT}}'          = "$ptrCount"
+}
+
+$FinalHtml = $HtmlTemplate
+foreach ($k in $Replacements.Keys) {
+    $FinalHtml = $FinalHtml.Replace($k, $Replacements[$k])
+}
+
+[System.IO.File]::WriteAllText($ReportPath, $FinalHtml, [System.Text.Encoding]::UTF8)
+Write-Host ""
+Write-Host "  [DONE] Report Saved: $ReportPath" -ForegroundColor Green
+Start-Process $ReportPath
